@@ -54,11 +54,12 @@ th{font-weight:600;color:var(--mute);white-space:nowrap}
 .chip{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--bg)}
 .chip small{display:block;color:var(--mute)}
 #report ul{margin:0 0 12px;padding-left:18px}#report h3{margin:14px 0 6px;font-size:16px}
+.tok.ghost{pointer-events:none;opacity:.6}.tok.ghost .dot{background:transparent;color:#eef1e6;border-style:dashed}.tok.ghost .nm{display:none}
 section.card{margin-bottom:16px}textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px}
 @media (prefers-reduced-motion:reduce){.tok,.bl{transition-duration:.01s!important}}
 </style></head>
 <body><div class="wrap">
-<div class="top"><div><h1>Tactical board</h1><p>Default squad is built in. Load any team from CSV in the Squad data panel.</p></div></div>
+<div class="top"><div><h1>Tactical board</h1><p>No players are built in. Load a squad CSV in the Squad data panel.</p></div></div>
 <div class="layout">
 <div class="stage">
  <div class="card ctl">
@@ -81,8 +82,8 @@ section.card{margin-bottom:16px}textarea{width:100%;font:inherit;color:var(--ink
   <div class="scroll"><table id="subs"></table></div>
   <h2 style="margin-top:16px">Bench</h2><div class="bench" id="bench"></div></section>
  <section class="card" id="data"><h2>Squad data</h2>
-  <p class="msg" id="dmsg" role="status" style="color:var(--mute)">Default squad loaded. Import a CSV to switch teams.</p>
-  <div class="row"><input type="file" id="csvf" accept=".csv,.tsv,.txt" aria-label="Choose squad CSV"><button id="tpl">Download template</button><button id="rst">Reset to default</button></div>
+  <p class="msg" id="dmsg" role="status" style="color:var(--mute)">No squad loaded. Choose a CSV file or paste one to begin.</p>
+  <div class="row"><input type="file" id="csvf" accept=".csv,.tsv,.txt" aria-label="Choose squad CSV"><button id="tpl">Download template</button><button id="rst">Clear squad</button></div>
   <label for="csvt" style="display:block;margin-top:10px">Or paste CSV</label>
   <textarea id="csvt" rows="6" placeholder="name,position,starter,number,note,replaced_by"></textarea>
   <div class="row" style="margin-top:6px"><button id="csvb">Load pasted CSV</button></div>
@@ -95,27 +96,7 @@ section.card{margin-bottom:16px}textarea{width:100%;font:inherit;color:var(--ink
    start:true = starter; sub = id of the planned bench replacement. pos can be GK, LB, RB, CB, LCB, RCB, LWB, RWB,
    DM, CM, AM, LM, RM, LW, RW, ST. Missing or "A/B" positions are resolved and flagged automatically. */
 let PLAYERS=[
- /* Source: team_setup.xlsx. Shirt numbers were not in the file, so tokens show initials. Sub pairings are defaults: edit on the page or here. */
- {id:1,name:'Diwash Mishra',pos:'Gk',start:true,sub:12},
- {id:2,name:'Ajay DarlamiMagar',pos:'RD',start:true,sub:13},
- {id:3,name:'Pawan Pyakurel',pos:'CD',start:true,sub:15},
- {id:4,name:'Shekhar Shrestha',pos:'CDF',tag:'VC',start:true,sub:16},
- {id:5,name:'Rishav Chudal',pos:'LD',start:true,sub:14},
- {id:6,name:'Bishal DeepRaut',pos:'DMF',tag:'C',start:true,sub:17},
- {id:7,name:'Kushal Magar',pos:'CMF',start:true,sub:20},
- {id:8,name:'Prakash Pariyar',pos:'DMF',start:true,sub:18},
- {id:9,name:'David Dangol',pos:'AMF',start:true,sub:20},
- {id:10,name:'Shirish Shrestha',pos:'AMF',start:true,sub:18},
- {id:11,name:'Sangit Rokka',pos:'LWF',start:true,sub:19},
- {id:12,name:'Pratham Gautam',pos:'Gk'},
- {id:13,name:'Bipin Neupane',pos:'DEF'},
- {id:14,name:'Dibya Magar',pos:'DEF'},
- {id:15,name:'Sahadev Siwakoti',pos:'DEF'},
- {id:16,name:'Sandip Dawadi',pos:'DEF'},
- {id:17,name:'Sunny Gauro',pos:'DEF'},
- {id:18,name:'Suraj Dahal',pos:'RMF'},
- {id:19,name:'Yogesh Century B.K',pos:'FWD'},
- {id:20,name:'Saugat Thapaliya',pos:'??'}
+ /* Empty on purpose: load a squad from CSV on the page. To hard-code one, add entries like {id:1,name:'A B',pos:'GK',start:true,sub:12} */
 ];
 /* [role, x%, y%]; y=0 is the opponent goal, y=100 is our goal */
 const FORMATIONS={
@@ -157,8 +138,7 @@ function kf(r,x,y,ph){const k=RK(r),wide=['FB','WB','W','WM'].includes(k);
  return[clamp(50+(x-50)*(wide?1.12:1),7,93),clamp(ny,6,92)]}
 function posAt(i,t,f=formation){const[r,x,y]=FORMATIONS[f][i],K=p=>kf(r,x,y,p);return t<=50?mix(K('low'),K('base'),t/50):mix(K('base'),K('att'),(t-50)/50)}
 let formation='4-3-3',phase=50,subOf={},toks={},timer=null;
-let lineup=assign(FORMATIONS[formation],PLAYERS.filter(p=>p.start).map(p=>p.id));
-PLAYERS.forEach(p=>{if(p.start)subOf[p.id]=p.sub});
+let lineup=[];
 const bench=()=>PLAYERS.filter(p=>!lineup.includes(p.id));
 const fitOf=(p,role)=>RK(role)===RK(p.code)?'Natural':GRP[role]===p.grp?'Adapted':'Out of position';
 function fixSubs(){const b=bench();Object.keys(subOf).forEach(k=>{if(!lineup.includes(+k))delete subOf[k]});
@@ -173,10 +153,12 @@ function render(){const pitch=$('#pitch'),used=new Set();
   el.style.left=x+'%';el.style.top=y+'%';el.classList.toggle('gk',p.grp==='GK');el.classList.toggle('off',fit!=='Natural');
   el.firstChild.textContent=p.num;el.lastChild.textContent=p.name.split(' ')[0]+(p.tag?' ('+p.tag+')':'');el.title=p.name+' · '+role+' · '+fit});
  Object.keys(toks).forEach(k=>{if(!used.has(k)){toks[k].remove();delete toks[k]}});
- const df=lineup.map((_,i)=>i).filter(i=>GRP[FORMATIONS[formation][i][0]]==='DF'),my=df.reduce((s,i)=>s+posAt(i,phase)[1],0)/(df.length||1);
+ if(!lineup.length)FORMATIONS[formation].forEach((s,i)=>{let el=toks['g'+i];if(!el){el=toks['g'+i]=document.createElement('div');el.className='tok ghost';el.innerHTML='<span class="dot"></span><span class="nm"></span>';pitch.appendChild(el)}
+  const[x,y]=posAt(i,phase);el.style.left=x+'%';el.style.top=y+'%';el.firstChild.textContent=s[0]});
+ const df=FORMATIONS[formation].map((_,i)=>i).filter(i=>GRP[FORMATIONS[formation][i][0]]==='DF'),my=df.reduce((s,i)=>s+posAt(i,phase)[1],0)/(df.length||1);
  $('#bl').style.top=my+'%';$('#bl span').textContent='Back line '+Math.round((100-my)*1.05)+' m';
  $('#ph').value=phase;[...$('#phb').children].forEach((b,i)=>b.classList.toggle('on',Math.abs(PHASES[i][1]-phase)<25))}
-function renderSubs(){const b=bench();
+function renderSubs(){if(!lineup.length){$('#subs').innerHTML='<tr><td>No squad loaded yet.</td></tr>';$('#bench').innerHTML='';return}const b=bench();
  $('#subs').innerHTML='<tr><th>Starter</th><th>Role</th><th>Replaced by</th><th></th></tr>'+lineup.map((id,i)=>{const p=byId[id];
   return '<tr><td>'+p.num+' '+esc(p.name)+(p.tag?' ('+p.tag+')':'')+(p.flag?' <span class="tag warn" title="'+esc(p.flag)+'">flag</span>':'')+'</td><td>'+FORMATIONS[formation][i][0]+'</td><td><select data-id="'+id+'" aria-label="Substitute for '+esc(p.name)+'">'+
   b.map(x=>'<option value="'+x.id+'"'+(x.id===subOf[id]?' selected':'')+'>'+x.num+' '+esc(x.name)+' ('+x.code+')</option>').join('')+'</select></td><td><button data-slot="'+i+'">Swap</button></td></tr>'}).join('');
@@ -185,7 +167,7 @@ function renderSubs(){const b=bench();
 function metrics(t){const idx=lineup.map((_,i)=>i).filter(i=>i>=0&&GRP[FORMATIONS[formation][i][0]]!=='GK'),P=idx.map(i=>posAt(i,t)),
  df=lineup.map((_,i)=>i).filter(i=>GRP[FORMATIONS[formation][i][0]]==='DF').map(i=>posAt(i,t)[1]),av=a=>a.reduce((s,v)=>s+v,0)/a.length,ys=P.map(p=>p[1]),xs=P.map(p=>p[0]);
  return{h:(100-av(ys))*1.05,d:(Math.max(...ys)-Math.min(...ys))*1.05,w:(Math.max(...xs)-Math.min(...xs))*.68,bl:(100-av(df))*1.05}}
-function renderReport(){const S=FORMATIONS[formation],cnt={GK:0,DF:0,MF:0,FW:0},rk=i=>RK(S[i][0]);S.forEach(s=>cnt[GRP[s[0]]]++);
+function renderReport(){if(!lineup.length){$('#report').innerHTML='<h2>Coach report</h2><p>Load a squad CSV to generate the report.</p>';return}const S=FORMATIONS[formation],cnt={GK:0,DF:0,MF:0,FW:0},rk=i=>RK(S[i][0]);S.forEach(s=>cnt[GRP[s[0]]]++);
  const wingers=S.filter(s=>RK(s[0])==='W').length,cb=S.filter(s=>RK(s[0])==='CB').length,dm=S.filter(s=>RK(s[0])==='DM').length;
  const M=[0,50,100].map(metrics),fits=lineup.map((id,i)=>fitOf(byId[id],S[i][0])),off=fits.filter(f=>f!=='Natural').length,flags=lineup.concat(bench().map(b=>b.id)).filter(id=>byId[id].flag);
  const cov={};lineup.forEach(id=>{const s=subOf[id];(cov[s]=cov[s]||[]).push(id)});
@@ -207,7 +189,7 @@ function update(){render();renderSubs();renderReport()}
 /* controls */
 $('#fm').innerHTML=Object.keys(FORMATIONS).map(f=>'<option>'+f+'</option>').join('');
 $('#phb').innerHTML=PHASES.map(p=>'<button data-t="'+p[1]+'">'+p[0]+'</button>').join('');
-$('#fm').onchange=e=>{formation=e.target.value;lineup=assign(FORMATIONS[formation],lineup);fixSubs();$('#msg').textContent='Formation set to '+formation+'.';update()};
+$('#fm').onchange=e=>{formation=e.target.value;lineup=lineup.length?assign(FORMATIONS[formation],lineup):[];fixSubs();$('#msg').textContent='Formation set to '+formation+'.';update()};
 $('#phb').onclick=e=>{const t=e.target.dataset.t;if(t==null)return;stop();$('#pitch').classList.remove('scrub');phase=+t;render()};
 $('#ph').oninput=e=>{stop();$('#pitch').classList.add('scrub');phase=+e.target.value;render()};
 $('#ph').onchange=()=>$('#pitch').classList.remove('scrub');
